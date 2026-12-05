@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bilgi Yarışması</string>
+    <string name="title_activity_main">Bilgi Yarışması</string>
+    <string name="package_name">com.enes.bilgiyarismasi</string>
+    <string name="custom_url_scheme">com.enes.bilgiyarismasi</string>
+</resources>

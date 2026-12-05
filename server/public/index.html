@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Bilgi Yarışması</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Giriş -->
+    <section id="screen-login" class="screen">
+      <div class="card center">
+        <div class="logo">🏆</div>
+        <h1>Bilgi Yarışması</h1>
+        <p class="muted">Rakibini bul, hızlı cevapla, sıralamada yüksel.</p>
+        <form id="login-form">
+          <input id="login-name" maxlength="16" placeholder="Takma adın" autocomplete="nickname" required />
+          <button class="btn primary" type="submit">Başla</button>
+        </form>
+        <p id="login-error" class="error"></p>
+      </div>
+    </section>
+
+    <!-- Lobi -->
+    <section id="screen-lobby" class="screen">
+      <header class="topbar">
+        <div>
+          <div class="me-name" id="me-name"></div>
+          <div class="muted small"><span id="me-score">0</span> puan · <span id="me-rank">sıralamada yok</span></div>
+        </div>
+        <div class="lives-box">
+          <div id="lives" class="lives"></div>
+          <div id="lives-timer" class="muted small"></div>
+          <button id="btn-ad" class="btn small ghost">📺 Reklam izle +1 ❤️</button>
+        </div>
+      </header>
+
+      <div class="tabs" id="mode-tabs"></div>
+      <p class="muted small" id="mode-desc"></p>
+      <div class="grid" id="categories"></div>
+
+      <h2>🏅 Sıralama</h2>
+      <ol class="leaderboard" id="leaderboard"></ol>
+    </section>
+
+    <!-- Kuyruk -->
+    <section id="screen-queue" class="screen">
+      <div class="card center">
+        <div class="spinner"></div>
+        <h2>Rakip aranıyor…</h2>
+        <p class="muted" id="queue-info"></p>
+        <p class="muted small">Rakip bulunamazsa <b id="queue-countdown">12</b> sn sonra bot ile eşleşeceksin.</p>
+        <button class="btn ghost" id="btn-queue-cancel">Vazgeç</button>
+      </div>
+    </section>
+
+    <!-- Düello / Solo -->
+    <section id="screen-duel" class="screen">
+      <div class="scoreboard" id="duel-scoreboard"></div>
+      <div class="progress"><div class="bar" id="duel-timer"></div></div>
+      <div class="muted small center" id="duel-counter"></div>
+      <div class="question card">
+        <img id="duel-image" class="q-image" alt="" />
+        <div id="duel-text" class="q-text"></div>
+      </div>
+      <div class="options" id="duel-options"></div>
+      <button class="btn ghost small leave" data-leave>Oyundan çık</button>
+    </section>
+
+    <!-- XOX -->
+    <section id="screen-xox" class="screen">
+      <div class="scoreboard" id="xox-scoreboard"></div>
+      <div class="status" id="xox-status"></div>
+      <div class="progress"><div class="bar" id="xox-timer"></div></div>
+      <div class="board" id="xox-board"></div>
+      <div id="xox-question" class="hidden">
+        <div class="question card">
+          <img id="xox-image" class="q-image" alt="" />
+          <div id="xox-text" class="q-text"></div>
+        </div>
+        <div class="options" id="xox-options"></div>
+      </div>
+      <button class="btn ghost small leave" data-leave>Oyundan çık</button>
+    </section>
+
+    <!-- Sonuç -->
+    <section id="screen-result" class="screen">
+      <div class="card center">
+        <div class="logo" id="result-emoji"></div>
+        <h1 id="result-title"></h1>
+        <p id="result-detail" class="muted"></p>
+        <p class="big" id="result-points"></p>
+        <div class="row">
+          <button class="btn primary" id="btn-again">Tekrar oyna (1 ❤️)</button>
+          <button class="btn ghost" id="btn-lobby">Lobiye dön</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Reklam kaplaması (demo) -->
+  <div id="ad-overlay" class="overlay hidden">
+    <div class="card center">
+      <p class="muted small">REKLAM (demo)</p>
+      <div class="ad-box">Buraya gerçek ödüllü reklam gelecek</div>
+      <p>Ödül için <b id="ad-countdown">5</b> sn bekle…</p>
+      <button class="btn ghost small" id="ad-cancel">Kapat (ödül yok)</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/ads.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

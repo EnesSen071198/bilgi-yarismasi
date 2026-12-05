@@ -1,0 +1,6 @@
+{
+  "appId": "com.enes.bilgiyarismasi",
+  "appName": "Bilgi Yarışması",
+  "webDir": "www",
+  "android": { "backgroundColor": "#d7263d" }
+}
