@@ -12,7 +12,6 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - uses: android-actions/setup-android@v3
       - name: Web sürümünü paketle
         run: cd server && npm ci && cd .. && node web-demo/build.js
       - name: Capacitor senkronize et
