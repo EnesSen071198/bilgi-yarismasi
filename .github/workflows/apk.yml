@@ -16,7 +16,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - name: Web sürümünü paketle
         env:
-          SERVER_URL: ${{ vars.SERVER_URL || 'https://bilgi-yarismasi.onrender.com' }}
+          SERVER_URL: ${{ vars.SERVER_URL || 'https://bilgi-yarismasi-f2x2.onrender.com' }}
         run: cd server && npm ci && cd .. && node web-demo/build.js
       - name: Capacitor senkronize et
         working-directory: mobile

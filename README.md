@@ -15,7 +15,7 @@ Kategorili sorularla yarışılan, süreli, puanlı, seri/kombo sistemli bilgi y
 ## Online sunucu (Render, ücretsiz)
 
 1. render.com'a GitHub ile giriş yap → **New → Blueprint** → bu repoyu seç → **Apply**. `render.yaml` her şeyi kurar.
-2. Adres `https://bilgi-yarismasi.onrender.com` olur (isim doluysa farklı olabilir). Farklıysa repo Settings → Variables → Actions'a `SERVER_URL` ekleyip APK'yı yeniden derle.
+2. Adres şu an `https://bilgi-yarismasi-f2x2.onrender.com`. Farklıysa repo Settings → Variables → Actions'a `SERVER_URL` ekleyip APK'yı yeniden derle.
 3. Tarayıcıdan da aynı adresten oynanır.
 
 Ücretsiz planda sunucu 15 dk boş kalınca uyur; ilk bağlantı ~1 dk sürebilir. Veriler (online sıralama) sunucu yeniden başlayınca sıfırlanır; kalıcılık için veritabanı eklenmeli.
