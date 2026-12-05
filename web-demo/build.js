@@ -3,7 +3,7 @@ const root = path.join(__dirname, '..', 'server');
 const catDir = path.join(root, 'server/categories');
 const DROP = ['es', 'mx', 'tm', 'ir'];
 const files = ['_util', 'genel', 'plaka', 'araba', 'baharat', 'bayrak', 'baskent', 'matematik', 'atasozu'];
-let bundle = 'window.__M={};\nconst require=(p)=>window.__M[p.replace("./","")];\n';
+let bundle = `window.SERVER_URL=${JSON.stringify(process.env.SERVER_URL || '')};\n` + 'window.__M={};\nconst require=(p)=>window.__M[p.replace("./","")];\n';
 for (const f of files) {
   let src = fs.readFileSync(path.join(catDir, f + '.js'), 'utf8');
   if (f === 'bayrak') for (const c of DROP) src = src.replace(new RegExp(`\\['${c}', '[^']+'\\],\\s*`), '');
@@ -19,5 +19,7 @@ for (const c of codes) flags[c] = fs.readFileSync(path.join(root, 'node_modules/
 bundle += `window.FLAGS=${JSON.stringify(flags)};`;
 let html = fs.readFileSync(path.join(__dirname, 'page.html'), 'utf8');
 html = html.replace('__BUNDLE__', () => bundle.replace(/<\/script/g, '<\\/script')).replace('__APP__', () => fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8'));
-fs.writeFileSync(path.join(__dirname, '..', 'mobile', 'www', 'index.html'), html);
+const out = process.env.OUT || path.join(__dirname, '..', 'mobile', 'www', 'index.html');
+fs.mkdirSync(path.dirname(out), { recursive: true });
+fs.writeFileSync(out, html);
 console.log('bytes', html.length, 'flags', codes.length);

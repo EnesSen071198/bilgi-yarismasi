@@ -10,6 +10,14 @@ const categories = require('./categories');
 
 const app = express();
 app.use(express.json({ limit: '10kb' }));
+// Mobil uygulama (Capacitor) farklı bir origin'den bağlandığı için CORS açık.
+app.use((req, res, next) => {
+  res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' });
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+// web-demo/build.js ile üretilen yeni arayüz varsa önce o sunulur, yoksa eski istemci.
+app.use(express.static(path.join(__dirname, '..', 'web')));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 app.use('/flags', express.static(path.join(__dirname, '..', 'node_modules', 'flag-icons', 'flags', '4x3'), { maxAge: '7d' }));
 
@@ -27,6 +35,8 @@ app.post('/api/guest', (req, res) => {
   const user = store.createUser(name);
   res.json({ token: user.token, me: lobby.publicMe(user) });
 });
+
+app.get('/healthz', (_req, res) => res.send('ok'));
 
 app.get('/api/me', auth, (req, res) => res.json({ me: lobby.publicMe(req.user) }));
 
@@ -53,7 +63,7 @@ app.post('/api/ads/complete', auth, async (req, res) => {
 });
 
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, { cors: { origin: '*' } });
 
 io.use((socket, next) => {
   const user = store.getUserByToken(socket.handshake.auth?.token);

@@ -71,7 +71,7 @@ function options(sel, q, onPick) {
   box.querySelectorAll('.opt').forEach((b) => (b.onclick = () => onPick(+b.dataset.i, b)));
 }
 function scores(sel, g, vals, turn) {
-  $(sel).innerHTML = g.players.map((p, i) => `<div class="pl ${i ? 'r' : ''} ${turn === i ? 'turn' : ''}"><small>${g.marks ? g.marks[i] + ' · ' : ''}${esc(p.name)}${i === 0 ? ' (sen)' : ''}</small><strong>${vals[i]}</strong></div>`).join('');
+  $(sel).innerHTML = g.players.map((p, i) => `<div class="pl ${i ? 'r' : ''} ${turn === i ? 'turn' : ''}"><small>${g.marks ? g.marks[i] + ' · ' : ''}${esc(p.name)}${i === (g.you ?? 0) ? ' (sen)' : ''}</small><strong>${vals[i]}</strong></div>`).join('');
 }
 
 // ---------- lobi ----------
@@ -92,6 +92,7 @@ function lobby() {
   $('#cats').innerHTML = window.CATS.list().map((c) => `<button class="cat" data-c="${c.id}"><i>${BADGE[c.id] || c.name[0]}</i><b>${esc(c.name)}</b><span>${esc(c.description)}</span></button>`).join('');
   $('#cats').querySelectorAll('.cat').forEach((b) => (b.onclick = () => play(mode, b.dataset.c)));
   const top = Object.values(board).filter((u) => u.games > 0).sort((a, b) => b.score - a.score).slice(0, 10);
+  if (SERVER) { loadOnlineBoard(); $('#net-note').textContent = 'Düello ve XOX online: aynı mod ve kategoriyi seçen oyuncuyla eşleşirsin. 12 sn içinde rakip çıkmazsa bot gelir. Diğer modlar tek kişilik.'; }
   $('#lb').innerHTML = top.length ? top.map((u, i) => `<li class="${u.name === me.name ? 'me' : ''}"><span>${i + 1}. ${esc(u.name)}</span><b>${u.score} puan</b></li>`).join('') : '<li class="muted">Henüz oyun yok. İlk puanı sen yaz.</li>';
 }
 
@@ -103,11 +104,12 @@ function play(m, cat) {
   last = { m, cat };
   const c = window.CATS.get(cat);
   if (m === 'solo' || RAPID[m]) return start(m, c, false);
+  if (SERVER) return onlinePlay(m, c);
   $('#q-info').textContent = `${MODES.find((x) => x.id === m).name} · ${c.name}`;
   show('queue');
   qTimer = setTimeout(() => start(m, c, true), rnd(1800, 3500));
 }
-$('#q-cancel').onclick = () => { clearTimeout(qTimer); show('lobby'); };
+$('#q-cancel').onclick = () => { clearTimeout(qTimer); if (net.sock) net.sock.emit('queue:leave'); net.want = null; show('lobby'); };
 
 function start(m, cat, bot) {
   if (!spend()) return toast('Canın kalmadı.');
@@ -180,9 +182,9 @@ function xoxStart() {
   g.later(turn, 1500);
 }
 function drawBoard(wait = null, win = null) {
-  const g = game, mine = g.phase === 'pick' && g.turn === 0;
+  const g = game, mine = g.phase === 'pick' && g.turn === (g.you ?? 0);
   $('#x-b').innerHTML = g.b.map((v, i) => `<button class="cell ${v || ''} ${i === wait ? 'wait' : ''} ${win && win.includes(i) ? 'win' : ''}" data-i="${i}" ${!mine || v ? 'disabled' : ''} aria-label="Kare ${i + 1}">${v || ''}</button>`).join('');
-  $('#x-b').querySelectorAll('.cell').forEach((c) => (c.onclick = () => pick(0, +c.dataset.i)));
+  $('#x-b').querySelectorAll('.cell').forEach((c) => (c.onclick = () => (g.online ? onlinePick(+c.dataset.i) : pick(0, +c.dataset.i))));
 }
 function turn() {
   const g = game;
@@ -316,6 +318,141 @@ function rapidEnd() {
   finish('done', g.sc, `${g.ok} doğru · En uzun seri ${g.best}`, g.mode);
 }
 
+// ---------- ONLINE (sunucu adresi varsa Düello ve XOX gerçek oyuncularla) ----------
+const SERVER = (window.SERVER_URL === '.' ? location.origin : window.SERVER_URL || '').replace(/\/$/, '');
+const net = { sock: null, token: load('bq_srv_token', null), want: null, connecting: null };
+function loadScript(src) {
+  return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
+}
+async function srv(path, body) {
+  const r = await fetch(SERVER + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(net.token ? { Authorization: 'Bearer ' + net.token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || 'Sunucu hatası'), { status: r.status });
+  return d;
+}
+async function loadOnlineBoard() {
+  try {
+    const { top } = await srv('/api/leaderboard');
+    $('#olb-h').classList.remove('hidden'); $('#olb').classList.remove('hidden');
+    $('#olb').innerHTML = top.length ? top.map((u) => `<li class="${u.name === me.name ? 'me' : ''}"><span>${u.rank}. ${esc(u.name)}</span><b>${u.score} puan</b></li>`).join('') : '<li class="muted">Henüz online maç yok.</li>';
+  } catch {}
+}
+function connectOnline() {
+  if (net.sock && net.sock.connected) return Promise.resolve();
+  if (net.connecting) return net.connecting;
+  net.connecting = (async () => {
+    if (!window.io) await loadScript(SERVER + '/socket.io/socket.io.js');
+    if (net.token) { try { await srv('/api/me'); } catch (e) { if (e.status === 401) net.token = null; else throw e; } }
+    if (!net.token) { const r = await srv('/api/guest', { name: me.name.slice(0, 16) }); net.token = r.token; save('bq_srv_token', net.token); }
+    if (net.sock) net.sock.disconnect();
+    const s = (net.sock = window.io(SERVER, { auth: { token: net.token }, transports: ['websocket', 'polling'] }));
+    bindOnline(s);
+    await new Promise((ok, no) => { s.once('connect', ok); s.once('connect_error', no); });
+  })().finally(() => { net.connecting = null; });
+  return net.connecting;
+}
+async function onlinePlay(m, c) {
+  $('#q-info').textContent = `${MODES.find((x) => x.id === m).name} · ${c.name} · Sunucuya bağlanılıyor…`;
+  show('queue');
+  net.want = { m, c };
+  // Sunucu uyuyorsa (ücretsiz plan) uyanması ~1 dk sürebilir; 60 sn'de bağlanamazsa bot ile oyna.
+  const fallback = setTimeout(() => { if (net.want) { net.want = null; toast('Sunucuya ulaşılamadı, bot ile oynuyorsun.'); start(m, c, true); } }, 60000);
+  try {
+    await connectOnline();
+    if (!net.want) return clearTimeout(fallback);
+    clearTimeout(fallback);
+    $('#q-info').textContent = `${MODES.find((x) => x.id === m).name} · ${c.name} · Aynı mod ve kategoriyi seçen rakip aranıyor`;
+    net.sock.emit('queue:join', { mode: m, category: c.id });
+  } catch {
+    clearTimeout(fallback);
+    if (net.want) { net.want = null; toast('Sunucuya bağlanılamadı, bot ile oynuyorsun.'); start(m, c, true); }
+  }
+}
+function onlinePick(i) {
+  game.phase = 'waiting'; drawBoard(i);
+  net.sock.emit('game:action', { type: 'pick', cell: i });
+}
+function bindOnline(s) {
+  const G = () => (game && game.online ? game : null);
+  const opp = () => game.players[1 - game.you].name;
+  s.on('app:error', (e) => { toast(e.message); if (document.querySelector('#s-queue.on')) { net.want = null; show('lobby'); } });
+  s.on('queue:left', () => {});
+  s.on('match:start', (info) => {
+    net.want = null;
+    if (!spend()) { s.emit('game:leave'); return toast('Canın kalmadı.'); }
+    const cat = window.CATS.get(info.category.id) || { name: info.category.name };
+    game = { online: true, mode: info.mode, cat, you: info.you, marks: info.marks, over: false, timers: [], later: () => 0,
+      players: info.players.map((p) => ({ name: p.name.replace(/\s*🤖$/, '') + (p.isBot ? ' (bot)' : ''), bot: p.isBot })), sc: [0, 0], st: [0, 0] };
+    const vs = game.players[1 - game.you];
+    if (info.mode === 'xox') {
+      game.b = Array(9).fill(null); game.phase = 'start'; game.turn = -1;
+      $('#x-q').classList.add('hidden'); drawBoard(); scores('#x-score', game, [0, 0], null);
+      $('#x-st').textContent = vs.bot ? 'Rakip bulunamadı, bot ile eşleştin.' : `Rakip: ${vs.name}`;
+      show('xox');
+    } else {
+      scores('#d-score', game, game.sc);
+      $('#d-n').textContent = cat.name; $('#d-img').innerHTML = ''; $('#d-o').innerHTML = '';
+      $('#d-t').textContent = vs.bot ? 'Rakip bulunamadı, bot ile eşleştin. Hazırlan!' : `Rakip: ${vs.name}. Hazırlan!`;
+      show('duel');
+    }
+  });
+  s.on('duel:question', (q) => {
+    const g = G(); if (!g) return;
+    g.qi = q.index; g.mine = null;
+    $('#d-n').textContent = `${g.cat.name} · Soru ${q.index + 1}/${q.total}`;
+    question('d', q);
+    options('#d-o', q, (k, b) => { if (g.mine != null) return; g.mine = k; b.classList.add('pick'); $('#d-o').querySelectorAll('.opt').forEach((x) => (x.disabled = true)); s.emit('game:action', { type: 'answer', index: q.index, option: k }); });
+    timer('#d-bar', q.timeMs);
+  });
+  s.on('duel:reveal', (r) => {
+    const g = G(); if (!g) return;
+    freeze('#d-bar');
+    const me_ = r.results[g.you], op = r.results[1 - g.you];
+    const bs = $('#d-o').querySelectorAll('.opt');
+    bs.forEach((b, i) => { b.disabled = true; if (i === r.answerIndex) b.classList.add('ok'); else if (i === me_.choice) b.classList.add('no'); });
+    if (op && op.choice != null && bs[op.choice]) bs[op.choice].insertAdjacentHTML('beforeend', '<em>rakip</em>');
+    g.sc = r.scores; scores('#d-score', g, g.sc);
+    toast(me_.correct ? `Doğru! +${me_.points}` : me_.choice == null ? 'Süre doldu' : 'Yanlış');
+  });
+  s.on('xox:state', (st) => {
+    const g = G(); if (!g) return;
+    Object.assign(g, { b: st.board, turn: st.turn, phase: st.phase });
+    $('#x-q').classList.add('hidden');
+    scores('#x-score', g, st.claimed, st.turn);
+    $('#x-st').textContent = st.turn === g.you ? 'Senin sıran: bir kare seç' : `${opp()} kare seçiyor…`;
+    drawBoard(); timer('#x-bar', st.timeMs);
+  });
+  s.on('xox:question', (q) => {
+    const g = G(); if (!g) return;
+    g.phase = 'q'; drawBoard(q.cell);
+    const mine = q.player === g.you;
+    $('#x-st').textContent = mine ? 'Bil ve kareyi kap!' : `${opp()} cevaplıyor…`;
+    $('#x-q').classList.remove('hidden'); question('x', q);
+    let done = false;
+    options('#x-o', q, (k, b) => { if (!mine || done) return; done = true; b.classList.add('pick'); s.emit('game:action', { type: 'answer', option: k }); });
+    if (!mine) $('#x-o').querySelectorAll('.opt').forEach((x) => (x.disabled = true));
+    timer('#x-bar', q.timeMs);
+  });
+  s.on('xox:result', (r) => {
+    const g = G(); if (!g) return;
+    freeze('#x-bar'); g.b = r.board; g.phase = 'r'; drawBoard();
+    const who = r.player === g.you ? 'Sen' : opp();
+    if (r.phase === 'pick') { $('#x-st').textContent = r.player === g.you ? 'Süre doldu, sıra rakipte.' : 'Rakip süreyi kaçırdı.'; return; }
+    $('#x-o').querySelectorAll('.opt').forEach((b, i) => { b.disabled = true; if (i === r.answerIndex) b.classList.add('ok'); else if (i === r.chosen) b.classList.add('no'); });
+    $('#x-st').textContent = r.correct ? `${who} kareyi kaptı!` : `${who} bilemedi, kare boş kaldı.`;
+  });
+  s.on('match:end', (r) => {
+    const g = G(); if (!g) return;
+    if (g.mode === 'xox' && r.winLine) drawBoard(null, r.winLine);
+    let detail = g.mode === 'xox' ? `Kapılan kare ${r.scores.join(' - ')}` : `${r.stats ? r.stats.correct[g.you] + '/' + r.stats.total + ' doğru · ' : ''}Skor ${r.scores.join(' - ')}`;
+    if (r.reason === 'forfeit') detail += r.outcome === 'win' ? ' · Rakip oyundan ayrıldı' : ' · Oyundan ayrıldın';
+    if (r.me && r.me.rank) detail += ` · Online sıran: ${r.me.rank}`;
+    g.over = true;
+    setTimeout(() => finish(r.outcome, r.pointsEarned, detail, g.mode), g.mode === 'xox' ? 1200 : 0);
+  });
+  s.on('disconnect', () => { if (G()) { toast('Bağlantı koptu.'); game = null; show('lobby'); } });
+}
+
 // ---------- sonuç ----------
 function finish(out, pts, detail, modeId) {
   const extra = [];
@@ -346,7 +483,7 @@ $('#r-lobby').onclick = () => show('lobby');
 let back = null;
 document.querySelectorAll('[data-leave]').forEach((b) => (b.onclick = () => { back = document.querySelector('.screen.on').id.slice(2); show('confirm'); }));
 $('#c-no').onclick = () => { document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === 's-' + back)); };
-$('#c-yes').onclick = () => { if (!game) return show('lobby'); const solo = !game.players[1]; if (RAPID[game.mode]) rapidEnd(); else if (game.mode === 'xox') xoxEnd(1, true); else duelEnd(!solo); };
+$('#c-yes').onclick = () => { if (!game) return show('lobby'); if (game.online) { net.sock.emit('game:leave'); return; } const solo = !game.players[1]; if (RAPID[game.mode]) rapidEnd(); else if (game.mode === 'xox') xoxEnd(1, true); else duelEnd(!solo); };
 
 // ---------- reklam (demo) ----------
 $('#ad-btn').onclick = () => {

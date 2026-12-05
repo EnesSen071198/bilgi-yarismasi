@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: bilgi-yarismasi
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: cd server && npm ci && cd .. && SERVER_URL=. OUT=server/web/index.html node web-demo/build.js
+    startCommand: cd server && npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: MAX_LIVES
+        value: "99"
